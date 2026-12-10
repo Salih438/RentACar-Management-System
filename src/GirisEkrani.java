@@ -1,7 +1,7 @@
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
-import java.sql.*;
+import java.util.Arrays;
 
 public class GirisEkrani extends JFrame {
     public GirisEkrani() {
@@ -84,12 +84,15 @@ public class GirisEkrani extends JFrame {
 
         btnGiris.addActionListener(e -> {
             String kAd = txtKullanici.getText().trim();
-            String kSifre = new String(txtSifre.getPassword()).trim();
+            char[] kSifre = txtSifre.getPassword();
 
-            if(kAd.isEmpty() || kSifre.isEmpty()) {
+            if (kAd.isEmpty() || kSifre.length == 0) {
+                Arrays.fill(kSifre, '\0');
                 JOptionPane.showMessageDialog(this, "Lütfen kullanıcı adı ve şifre alanlarını boş bırakmayınız!", "Uyarı", JOptionPane.WARNING_MESSAGE);
                 return;
             }
+
+            txtSifre.setText("");
 
             // GİRİŞ EKRANININ DONMASINI ENGELLEYEN PROFESYONEL YAPI
             btnGiris.setEnabled(false); // Butonu geçici kilitle
@@ -101,20 +104,12 @@ public class GirisEkrani extends JFrame {
 
                 @Override
                 protected Boolean doInBackground() throws Exception {
-                    // Veritabanı işlemi arkaplanda yapılır, UI donmaz
-                    try (Connection conn = DriverManager.getConnection(Veritabani.DB_URL);
-                         PreparedStatement pstmt = conn.prepareStatement("SELECT rol FROM kullanicilar WHERE kullanici_adi = ? AND sifre = ?")) {
-
-                        pstmt.setString(1, kAd);
-                        pstmt.setString(2, kSifre);
-                        ResultSet rs = pstmt.executeQuery();
-
-                        if (rs.next()) {
-                            rol = rs.getString("rol");
-                            return true; // Giriş başarılı
-                        }
+                    try {
+                        rol = Veritabani.kullaniciRolu(kAd, kSifre);
+                        return rol != null;
+                    } finally {
+                        Arrays.fill(kSifre, '\0');
                     }
-                    return false; // Hatalı şifre
                 }
 
                 @Override

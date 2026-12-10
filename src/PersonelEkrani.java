@@ -102,41 +102,30 @@ public class PersonelEkrani extends TemelEkran {
             if (JOptionPane.showConfirmDialog(this, form, "Kiralama Kaydı", JOptionPane.OK_CANCEL_OPTION) == 0) {
                 try {
                     int id = (int) tabloModeli.getValueAt(modelRow, 0);
-                    String model = (String) tabloModeli.getValueAt(modelRow, 1);
                     int fiyat = Integer.parseInt(tabloModeli.getValueAt(modelRow, 2).toString().replace(" ₺", "").trim());
-                    String hasar = (String) tabloModeli.getValueAt(modelRow, 6);
-                    int sure = Integer.parseInt(txtSaat.getText());
-                    int toplam = (int)((fiyat * sure) * 1.20);
-                    String tarih = new SimpleDateFormat("dd/MM/yyyy HH:mm").format(new Date());
-
-                    try (Connection conn = DriverManager.getConnection(Veritabani.DB_URL);
-                         PreparedStatement pstmt = conn.prepareStatement("INSERT INTO satis_faturalari (musteri_adi, tc_no, ehliyet_no, telefon, arac_model, kiralama_suresi, toplam_tutar, hasar_durumu, islem_tarihi, personel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
-
-                        pstmt.setString(1, txtAd.getText());
-                        pstmt.setString(2, txtTc.getText());
-                        pstmt.setString(3, txtEhliyet.getText());
-                        pstmt.setString(4, txtTel.getText());
-                        pstmt.setString(5, model);
-                        pstmt.setInt(6, sure);
-                        pstmt.setInt(7, toplam);
-                        pstmt.setString(8, hasar);
-                        pstmt.setString(9, tarih);
-                        pstmt.setString(10, Veritabani.aktifKullanici);
-
-                        pstmt.executeUpdate();
-
-                        try (PreparedStatement psSatis = conn.prepareStatement("UPDATE kullanicilar SET satis_adedi = satis_adedi + 1 WHERE kullanici_adi = ?")) {
-                            psSatis.setString(1, Veritabani.aktifKullanici);
-                            psSatis.executeUpdate();
-                        }
+                    int sure = Integer.parseInt(txtSaat.getText().trim());
+                    Veritabani.KiralamaSonucu sonuc = Veritabani.aracKirala(id, fiyat, sure,
+                            txtAd.getText().trim(), txtTc.getText().trim(), txtEhliyet.getText().trim(),
+                            txtTel.getText().trim(), Veritabani.aktifKullanici);
+                    switch (sonuc) {
+                        case BASARILI:
+                            tabloyuYenile();
+                            faturalariCek();
+                            JOptionPane.showMessageDialog(this, "Kiralama başarılı. Fatura oluşturuldu.");
+                            break;
+                        case ARAC_DEGISTI:
+                            tabloyuYenile();
+                            JOptionPane.showMessageDialog(this, "Araç artık boşta değil veya fiyatı değişti. Listeyi kontrol edin.");
+                            break;
+                        case GECERSIZ_BILGI:
+                            JOptionPane.showMessageDialog(this, "Müşteri adını ve geçerli bir kiralama süresi girin.");
+                            break;
                     }
-                    aracSutunGuncelle(id, "\"Durum \"", "Kiralamada");
-                    Veritabani.sistemeLogYaz("KİRALAMA: " + model + " (Müşteri: " + txtAd.getText() + " - TC: " + txtTc.getText() + ")");
-                    faturalariCek();
-
-                    JOptionPane.showMessageDialog(this, "Kiralama Başarılı! Sözleşme ve fatura oluşturuldu.");
-                } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(this, "Hata: Bilgileri kontrol ediniz. (Süre sadece rakam olmalıdır)");
+                } catch (NumberFormatException ex) {
+                    JOptionPane.showMessageDialog(this, "Süreyi saat cinsinden pozitif tam sayı olarak girin.");
+                } catch (SQLException ex) {
+                    JOptionPane.showMessageDialog(this, "Kiralama kaydedilemedi. Araç ve fatura bilgileri güncellenmedi.",
+                            "Veritabanı hatası", JOptionPane.ERROR_MESSAGE);
                 }
             }
         });
@@ -261,8 +250,13 @@ public class PersonelEkrani extends TemelEkran {
                     String model = rsArac.getString("Model Türü");
 
                     // Bu araca ait en son kesilen faturayı buluyoruz
-                    try (PreparedStatement pstmt = conn.prepareStatement("SELECT * FROM satis_faturalari WHERE arac_model = ? ORDER BY id DESC LIMIT 1")) {
-                        pstmt.setString(1, model);
+                    String fatura = "SELECT * FROM satis_faturalari WHERE arac_id = ? OR (arac_id IS NULL AND arac_model = ?"
+                            + " AND (SELECT COUNT(*) FROM \"Oto_KAR_Araç_Kiralama\" WHERE \"Model Türü\" = ?) = 1)"
+                            + " ORDER BY id DESC LIMIT 1";
+                    try (PreparedStatement pstmt = conn.prepareStatement(fatura)) {
+                        pstmt.setInt(1, rsArac.getInt("İd"));
+                        pstmt.setString(2, model);
+                        pstmt.setString(3, model);
                         ResultSet rsFatura = pstmt.executeQuery();
 
                         if (rsFatura.next()) {
@@ -426,7 +420,6 @@ public class PersonelEkrani extends TemelEkran {
             if (rs.next()) {
                 lblProfil.setText("<html><center><h1 style='color:#e67e22;'>Personel Kimlik Kartı</h1><hr><table style='font-size:14px;' cellpadding='5'>"
                         + "<tr><td align='right'><b>Kullanıcı Adı:</b></td><td>" + rs.getString("kullanici_adi") + "</td></tr>"
-                        + "<tr><td align='right'><b>Şifre:</b></td><td>" + rs.getString("sifre") + "</td></tr>"
                         + "<tr><td align='right'><b>Telefon:</b></td><td>" + rs.getString("telefon") + "</td></tr>"
                         + "<tr><td align='right'><b>E-Posta:</b></td><td>" + rs.getString("eposta") + "</td></tr>"
                         + "<tr><td align='right'><b>Sistem Yetkisi:</b></td><td>" + rs.getString("rol") + "</td></tr></table><br><br><i>Tüm işlemleriniz loglanmaktadır.</i></center></html>");}
@@ -465,22 +458,25 @@ public class PersonelEkrani extends TemelEkran {
     }
 
     private void faturalariCek() {
-        if(faturaModeli != null) faturaModeli.setRowCount(0);
+        if (faturaModeli == null) return;
+        faturaModeli.setRowCount(0);
         try (Connection conn = DriverManager.getConnection(Veritabani.DB_URL);
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT * FROM satis_faturalari WHERE personel = '" + Veritabani.aktifKullanici + "' ORDER BY id DESC")) {
-            while (rs.next()) {
-                faturaModeli.addRow(new Object[]{
-                        rs.getString("islem_tarihi"),
-                        rs.getString("musteri_adi"),
-                        rs.getString("tc_no"),
-                        rs.getString("ehliyet_no"),
-                        rs.getString("telefon"),
-                        rs.getString("arac_model"),
-                        rs.getInt("kiralama_suresi"),
-                        rs.getInt("toplam_tutar") + " ₺",
-                        rs.getString("hasar_durumu")
-                });
+             PreparedStatement sec = conn.prepareStatement("SELECT * FROM satis_faturalari WHERE personel = ? ORDER BY id DESC")) {
+            sec.setString(1, Veritabani.aktifKullanici);
+            try (ResultSet rs = sec.executeQuery()) {
+                while (rs.next()) {
+                    faturaModeli.addRow(new Object[]{
+                            rs.getString("islem_tarihi"),
+                            rs.getString("musteri_adi"),
+                            rs.getString("tc_no"),
+                            rs.getString("ehliyet_no"),
+                            rs.getString("telefon"),
+                            rs.getString("arac_model"),
+                            rs.getInt("kiralama_suresi"),
+                            rs.getInt("toplam_tutar") + " ₺",
+                            rs.getString("hasar_durumu")
+                    });
+                }
             }
         } catch (SQLException e) { e.printStackTrace(); }
     }

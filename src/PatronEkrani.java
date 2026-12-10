@@ -291,7 +291,6 @@ public class PatronEkrani extends TemelEkran {
                 String html = "<html><center><h1 style='color:#8e44ad;'>Kurucu / Patron Kartı</h1><hr><br>"
                         + "<table style='font-size:16px;' cellpadding='5'>"
                         + "<tr><td align='right'><b>Kullanıcı Adı:</b></td><td>" + rs.getString("kullanici_adi") + "</td></tr>"
-                        + "<tr><td align='right'><b>Sistem Şifresi:</b></td><td>" + rs.getString("sifre") + "</td></tr>"
                         + "<tr><td align='right'><b>Telefon No:</b></td><td>" + rs.getString("telefon") + "</td></tr>"
                         + "<tr><td align='right'><b>E-Posta:</b></td><td>" + rs.getString("eposta") + "</td></tr>"
                         + "</table><br><br><i>Şirketin tüm mali ve idari hakları size aittir.</i></center></html>";
