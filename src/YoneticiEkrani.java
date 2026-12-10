@@ -302,7 +302,6 @@ public class YoneticiEkrani extends TemelEkran {
                 String htmlBilgi = "<html><center><h1 style='color:#2980b9;'>Yönetici Profil Kartı</h1><hr><br>"
                         + "<table style='font-size:14px;' cellpadding='5'>"
                         + "<tr><td align='right'><b>Kullanıcı Adı:</b></td><td>" + rs.getString("kullanici_adi") + "</td></tr>"
-                        + "<tr><td align='right'><b>Giriş Şifresi:</b></td><td>" + rs.getString("sifre") + "</td></tr>"
                         + "<tr><td align='right'><b>Telefon No:</b></td><td>" + rs.getString("telefon") + "</td></tr>"
                         + "<tr><td align='right'><b>E-Posta Adresi:</b></td><td>" + rs.getString("eposta") + "</td></tr>"
                         + "<tr><td align='right'><b>Sistem Yetkisi:</b></td><td>" + rs.getString("rol") + "</td></tr>"

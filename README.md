@@ -33,12 +33,12 @@ Patron ekranında gerçekleştirilen aylık şirket gideri ve vergi ödemeleri s
 Müşteri bilgileri ve 12 parçalık detaylı araç ekspertiz verileri birleştirilerek HTML formatında resmi kiralama sözleşmesi (fatura) üretilir. İstenildiği takdirde tüm fatura veya log geçmişi Excel (`.csv`) formatında dışa aktarılabilir.
 
 ### 💾 6. Asenkron Veritabanı Yedekleme
-Admin panelinde bulunan gelişmiş yedekleme motoru, `Thread` yapısı kullanarak arayüzü kilitlemeden (UI Freezing) çalışır. Tüm `salih.db` veritabanını o anki tarih damgasıyla şifreler ve yedekler.
+Admin panelinde bulunan gelişmiş yedekleme motoru, `Thread` yapısı kullanarak arayüzü kilitlemeden (UI Freezing) çalışır. Tüm `salih.db` veritabanını tarih damgalı bir dosyaya kopyalar. Yedek dosyası SQLite biçimindedir.
 
 ## ⚙️ Kurulum ve Çalıştırma
 
 1. Bu depoyu bilgisayarınıza klonlayın:
-`git clone https://github.com/Salih438/RentACar-Yonetim-Sistemi.git`
+`git clone https://github.com/Salih438/RentACar-Management-System.git`
 
 2. Projeyi tercih ettiğiniz bir Java IDE'si ile (IntelliJ IDEA, Eclipse, NetBeans) açın.
 
@@ -47,6 +47,26 @@ Admin panelinde bulunan gelişmiş yedekleme motoru, `Thread` yapısı kullanara
 4. `src/Main.java` dosyasını çalıştırın.
 
 5. Sistem ilk kez çalıştırıldığında gerekli veritabanı tablolarını (`salih.db`) otomatik olarak oluşturacaktır.
+
+İlk açılışta etkin bir yönetici hesabı yoksa uygulama yönetici adı ve en az 12 karakterli yeni bir parola ister. Ardından **Admin → Kullanıcı & Yetki Yönetimi** ekranından diğer rolleri oluşturabilirsiniz.
+
+Önceki sürümden geçişte mevcut kullanıcıların parolaları PBKDF2-HMAC-SHA256 ile özetlenir. Eski ortak demo parolasını kullanan örnek hesaplar kilitlenir. Yönetici **Parola Yenile** ile bunlara yeni parola atayabilir. Daha önce alınmış veritabanı yedekleri, oluşturuldukları tarihteki veriyi içerir.
+
+Araç ayırma, fatura, personel satış sayacı ve işlem kaydı tek SQLite işlemi içinde tamamlanır. Kiralama logunda iç araç ve fatura numarası tutulur. Geçiş, önceki kiralama loglarındaki müşteri bilgilerini kaldırır ve fatura kayıtlarını korur.
+
+## SQLite regresyon testi
+
+Java 17 ve SQLite JDBC ile test sınıfını derleyin. PowerShell'de, depo kökünde `$sqliteJdbc` değişkenine JDBC ve gerekiyorsa SLF4J JAR dosyalarının bulunduğu dizini girin. Test kendi `salih.db` dosyasını geçici bir klasörde oluşturur. Eski veritabanından geçişi sınamak için aynı komutu farklı bir boş klasörde `KiralamaTest eski` ile çalıştırın.
+
+```powershell
+$classes = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$testDir = Join-Path $classes "test"
+New-Item -ItemType Directory -Path $testDir -Force | Out-Null
+javac --release 17 -encoding UTF-8 -d $classes (Get-ChildItem src,tests -Filter *.java).FullName
+if ($LASTEXITCODE -ne 0) { throw "Derleme başarısız" }
+Push-Location $testDir
+try { java -cp "$classes;$sqliteJdbc\*" KiralamaTest } finally { Pop-Location }
+```
 
 ## 📸 Ekran Görüntüleri
 1. Sisteme Giriş Ekranı

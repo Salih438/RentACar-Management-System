@@ -1,3 +1,4 @@
+import java.util.Arrays;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.TitledBorder;
@@ -53,7 +54,7 @@ public class AdminEkrani extends TemelEkran {
 
         panel.add(new JScrollPane(kullaniciTablosu), BorderLayout.CENTER);
 
-        JPanel pnlButonlar = new JPanel(new GridLayout(1, 3, 15, 0));
+        JPanel pnlButonlar = new JPanel(new GridLayout(1, 4, 15, 0));
         pnlButonlar.setBackground(Color.WHITE);
 
         JButton btnEkle = new JButton("Yeni Kullanıcı Ekle");
@@ -65,14 +66,18 @@ public class AdminEkrani extends TemelEkran {
         JButton btnSil = new JButton("Kullanıcıyı Sil");
         btnSil.setBackground(new Color(192, 57, 43)); btnSil.setForeground(Color.WHITE);
 
-        pnlButonlar.add(btnEkle); pnlButonlar.add(btnYetkiDegistir); pnlButonlar.add(btnSil);
+        JButton btnParolaYenile = new JButton("Parola Yenile");
+        pnlButonlar.add(btnEkle);
+        pnlButonlar.add(btnYetkiDegistir);
+        pnlButonlar.add(btnParolaYenile);
+        pnlButonlar.add(btnSil);
         panel.add(pnlButonlar, BorderLayout.SOUTH);
 
         kullanicilariGetir();
 
         // Yeni Kullanıcı Ekleme
         btnEkle.addActionListener(e -> {
-            JTextField txtAd = new JTextField(); JTextField txtSifre = new JTextField();
+            JTextField txtAd = new JTextField(); JPasswordField txtSifre = new JPasswordField();
             JTextField txtTel = new JTextField(); JTextField txtMail = new JTextField();
             JComboBox<String> cmbRol = new JComboBox<>(new String[]{"Personel", "Yönetici", "Patron", "Admin"});
 
@@ -80,16 +85,19 @@ public class AdminEkrani extends TemelEkran {
 
             if (JOptionPane.showOptionDialog(this, form, "Sisteme Yeni Kullanıcı Kaydı", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null, new String[]{"Kaydet", "İptal"}, "Kaydet") == 0) {
 
-                // GÜVENLİK YAMASI 1: Boş Kullanıcı Adı ve Şifre Kontrolü (Validation)
-                if (txtAd.getText().trim().isEmpty() || txtSifre.getText().trim().isEmpty()) {
-                    JOptionPane.showMessageDialog(this, "Kullanıcı adı ve şifre alanları boş bırakılamaz!", "Geçersiz İşlem", JOptionPane.WARNING_MESSAGE);
+                char[] parola = txtSifre.getPassword();
+                txtSifre.setText("");
+                if (txtAd.getText().trim().isEmpty() || !Parola.yeniParolaGecerli(parola)) {
+                    Arrays.fill(parola, '\0');
+                    JOptionPane.showMessageDialog(this, "Kullanıcı adı ve en az 12 karakterli parola girin.",
+                            "Geçersiz işlem", JOptionPane.WARNING_MESSAGE);
                     return;
                 }
 
                 try (Connection conn = DriverManager.getConnection(Veritabani.DB_URL);
                      PreparedStatement pstmt = conn.prepareStatement("INSERT INTO kullanicilar (kullanici_adi, sifre, rol, telefon, eposta, maas_durumu, maas, prim, satis_adedi) VALUES (?, ?, ?, ?, ?, 'Bekliyor', 17000, 0, 0)")) {
                     pstmt.setString(1, txtAd.getText().trim());
-                    pstmt.setString(2, txtSifre.getText().trim());
+                    pstmt.setString(2, Parola.ozetle(parola));
                     pstmt.setString(3, cmbRol.getSelectedItem().toString());
                     pstmt.setString(4, txtTel.getText().trim());
                     pstmt.setString(5, txtMail.getText().trim());
@@ -100,7 +108,47 @@ public class AdminEkrani extends TemelEkran {
                     JOptionPane.showMessageDialog(this, "Kullanıcı başarıyla kaydedildi.");
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(this, "Kayıt sırasında hata oluştu! (Kullanıcı adı daha önce alınmış olabilir)", "Veritabanı Hatası", JOptionPane.ERROR_MESSAGE);
+                } finally {
+                    Arrays.fill(parola, '\0');
                 }
+            }
+        });
+
+        btnParolaYenile.addActionListener(e -> {
+            int secilen = kullaniciTablosu.getSelectedRow();
+            if (secilen < 0) {
+                JOptionPane.showMessageDialog(this, "Önce bir kullanıcı seçin.");
+                return;
+            }
+            int satir = kullaniciTablosu.convertRowIndexToModel(secilen);
+            int kullaniciId = (int) kullaniciModeli.getValueAt(satir, 0);
+            JPasswordField kutu = new JPasswordField();
+            if (JOptionPane.showConfirmDialog(this, new Object[]{"En az 12 karakterli yeni parola", kutu},
+                    "Parola yenile", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+                return;
+            }
+            char[] parola = kutu.getPassword();
+            kutu.setText("");
+            try {
+                if (!Parola.yeniParolaGecerli(parola)) {
+                    JOptionPane.showMessageDialog(this, "En az 12 karakterli bir parola girin.");
+                    return;
+                }
+                try (Connection conn = DriverManager.getConnection(Veritabani.DB_URL);
+                     PreparedStatement guncelle = conn.prepareStatement("UPDATE kullanicilar SET sifre = ? WHERE id = ?")) {
+                    guncelle.setString(1, Parola.ozetle(parola));
+                    guncelle.setInt(2, kullaniciId);
+                    if (guncelle.executeUpdate() == 1) {
+                        Veritabani.sistemeLogYaz("PAROLA YENİLENDİ: Kullanıcı #" + kullaniciId);
+                        JOptionPane.showMessageDialog(this, "Parola yenilendi.");
+                    } else {
+                        JOptionPane.showMessageDialog(this, "Kullanıcı artık mevcut değil.");
+                    }
+                }
+            } catch (SQLException ex) {
+                JOptionPane.showMessageDialog(this, "Parola kaydedilemedi.", "Veritabanı hatası", JOptionPane.ERROR_MESSAGE);
+            } finally {
+                Arrays.fill(parola, '\0');
             }
         });
 
@@ -235,7 +283,7 @@ public class AdminEkrani extends TemelEkran {
                 new EmptyBorder(30, 40, 30, 40)));
 
         JLabel lblBaslik = new JLabel("<html><center><h2 style='color:#2c3e50; margin:0;'>Güvenli Veritabanı Yedekleme Motoru</h2>"
-                + "<p style='color:#7f8c8d; font-size:13px; margin-top:5px;'>Sistemdeki tüm kritik verileriniz tek bir .db dosyasında şifrelenerek yedeklenir.</p></center></html>", SwingConstants.CENTER);
+                + "<p style='color:#7f8c8d; font-size:13px; margin-top:5px;'>SQLite veritabanı bir .db dosyasına kopyalanır.</p></center></html>", SwingConstants.CENTER);
 
         JPanel pnlBilgi = new JPanel(new GridLayout(5, 1, 5, 10));
         pnlBilgi.setBackground(Color.WHITE);
@@ -273,7 +321,7 @@ public class AdminEkrani extends TemelEkran {
         panel.add(icPanel);
 
         btnYedekle.addActionListener(e -> {
-            btnYedekle.setEnabled(false); btnYedekle.setText("Veriler Şifreleniyor ve Kopyalanıyor...");
+            btnYedekle.setEnabled(false); btnYedekle.setText("Veritabanı kopyalanıyor...");
             new Thread(() -> {
                 try {
                     for (int i = 0; i <= 100; i += 20) {
@@ -316,7 +364,6 @@ public class AdminEkrani extends TemelEkran {
                 String html = "<html><center><h1 style='color:#e74c3c;'>🛡️ SİSTEM YÖNETİCİSİ (ADMIN)</h1><hr style='border: 1px solid gray;'><br>"
                         + "<table style='font-size:18px; color:#ecf0f1;' cellpadding='10'>"
                         + "<tr><td align='right'><b>Admin ID:</b></td><td>@" + rs.getString("kullanici_adi") + "</td></tr>"
-                        + "<tr><td align='right'><b>Giriş Şifresi:</b></td><td>" + rs.getString("sifre") + "</td></tr>"
                         + "<tr><td align='right'><b>Güvenlik Tel:</b></td><td>" + rs.getString("telefon") + "</td></tr>"
                         + "<tr><td align='right'><b>Sistem Maili:</b></td><td>" + rs.getString("eposta") + "</td></tr>"
                         + "</table><br><br><span style='color:#bdc3c7;'><i>UYARI: Bu ekrandaki yetkiler en üst düzeydedir.<br>Yapılan her işlem loglanmaktadır.</i></span></center></html>";
